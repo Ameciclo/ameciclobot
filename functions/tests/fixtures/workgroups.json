@@ -1,0 +1,10 @@
+{
+  "Financeiro": {
+    "chatId": "-9999",
+    "title": "Finanças atuais",
+    "folderId": "current_root",
+    "driveEnabled": false,
+    "labels": { "oculto": true, "financeiro": true },
+    "privateMetadata": "DO_NOT_PRINT_METADATA"
+  }
+}

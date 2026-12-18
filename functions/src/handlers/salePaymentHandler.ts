@@ -1,6 +1,6 @@
 import { Telegraf, Markup } from "telegraf";
 import { admin } from "../config/firebaseInit";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupByName, getWorkgroupByChatId } from "../services/workgroupService";
 import { escapeMarkdownSafe } from "../utils/utils";
 
 // Map para armazenar timeouts de debounce
@@ -11,9 +11,7 @@ export async function handleSalePaymentConfirmed(
   event: any,
   bot: Telegraf
 ) {
-  const financeiroGroup = workgroups.find(
-    (group: any) => group.label === "Financeiro"
-  );
+  const financeiroGroup = await getWorkgroupByName("Financeiro");
   
   if (!financeiroGroup) {
     console.error("Grupo Financeiro não encontrado");
@@ -74,6 +72,7 @@ async function sendBatchedNotifications(bot: Telegraf, groupChatId: string) {
   if (notifications.length === 0) return;
 
   try {
+    if (!await getWorkgroupByChatId(groupChatId)) return;
     if (notifications.length === 1) {
       // Notificação individual
       const { saleId, saleData, paidAt } = notifications[0];

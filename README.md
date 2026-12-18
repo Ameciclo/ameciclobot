@@ -239,16 +239,20 @@ Crie os arquivos JSON em `functions/src/credentials/`:
 ```
 
 #### `workgroupsfolders.json`
+Referência histórica usada **apenas pelo dry-run de migração**, não pelo runtime.
+O cadastro central do bot é `workgroups/{firebaseKey}` no Firebase. Veja
+[contrato, troca de chat e migração/rollback](docs/workgroups-firebase.md).
+
 ```json
 [
   {
     "label": "Secretaria",
-    "value": -123456789,
+    "value": "-123456789",
     "folderId": "id-da-pasta-drive"
   },
   {
     "label": "Financeiro",
-    "value": -987654321,
+    "value": "-987654321",
     "folderId": "id-da-pasta-drive"
   }
 ]

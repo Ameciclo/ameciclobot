@@ -247,23 +247,78 @@ export async function moveDocumentToFolder(
 ): Promise<any> {
   const drive = google.drive({ version: "v3", auth });
   try {
-    // Obter os pais atuais do arquivo (normalmente "Meu Drive")
+    // Obter os pais atuais do arquivo (normalmente a raiz do "Meu Drive")
     const file = await drive.files.get({
       fileId: documentId,
       fields: "parents",
+      supportsAllDrives: true,
     });
-    const previousParents = file.data.parents?.join(",") || "";
-    // Atualiza os pais: adiciona a nova pasta e remove as anteriores
+    const previousParents = (file.data.parents || []).filter(parent => parent !== folderId);
+    // Atualiza os pais: adiciona a pasta do GT e remove todos os pais anteriores
     const response = await drive.files.update({
       fileId: documentId,
       addParents: folderId,
-      removeParents: previousParents,
+      ...(previousParents.length > 0
+        ? { removeParents: previousParents.join(",") }
+        : {}),
       fields: "id, parents",
+      supportsAllDrives: true,
     });
     console.log("Documento movido para a pasta:", folderId);
     return response.data;
   } catch (error) {
     console.error("Erro ao mover documento:", error);
+    throw error;
+  }
+}
+
+function isDuplicatePermissionError(error: any): boolean {
+  const status = error?.code ?? error?.status ?? error?.response?.status;
+  if (status === 409) {
+    return true;
+  }
+
+  const errors = [
+    ...(Array.isArray(error?.errors) ? error.errors : []),
+    ...(Array.isArray(error?.response?.data?.error?.errors)
+      ? error.response.data.error.errors
+      : []),
+  ];
+  if (errors.some((entry: any) => {
+    const reason = String(entry?.reason || "").toLowerCase();
+    return reason === "duplicate" || reason.includes("already");
+  })) {
+    return true;
+  }
+
+  const message = String(
+    error?.message || error?.response?.data?.error?.message || ""
+  ).toLowerCase();
+  return /already exists|already shared|permission.*already|duplicate/.test(message);
+}
+
+export async function shareDocumentWithDomain(
+  documentId: string,
+  domain: string = "ameciclo.org"
+): Promise<void> {
+  const drive = google.drive({ version: "v3", auth });
+  try {
+    await drive.permissions.create({
+      fileId: documentId,
+      requestBody: {
+        type: "domain",
+        role: "writer",
+        domain,
+        allowFileDiscovery: false,
+      },
+      supportsAllDrives: true,
+      sendNotificationEmail: false,
+    });
+  } catch (error: any) {
+    if (isDuplicatePermissionError(error)) {
+      return;
+    }
+    console.error("Erro ao compartilhar documento com o domínio:", error?.message || error);
     throw error;
   }
 }

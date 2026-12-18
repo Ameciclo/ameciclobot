@@ -2,7 +2,7 @@ import { Telegraf } from "telegraf";
 import { PaymentRequest } from "../config/types";
 import { getAllRequests } from "../services/firebase";
 
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupByName } from "../services/workgroupService";
 import projectsSpreadsheet from "../credentials/projectsSpreadsheet.json";
 
 export const checkScheduledPayments = async (bot: Telegraf, privateChatId?: number) => {
@@ -39,12 +39,9 @@ export const checkScheduledPayments = async (bot: Telegraf, privateChatId?: numb
         message += `    📅 Data: ${payment.paymentDate}\n`;
         message += `    💲 Valor: ${payment.value || "N/A"}\n\n`;
       });
-      const targetChatId = privateChatId || (() => {
-        const financeiroGroup = workgroups.find(
-          (group: any) => group.label === projectsSpreadsheet.workgroup
-        );
-        return financeiroGroup!.value;
-      })();
+      const targetChatId = privateChatId ||
+        (await getWorkgroupByName(projectsSpreadsheet.workgroup))?.value;
+      if (!targetChatId) throw new Error("FINANCE_WORKGROUP_NOT_CONFIGURED");
       
       await bot.telegram.sendMessage(targetChatId, message, {
         parse_mode: "Markdown",

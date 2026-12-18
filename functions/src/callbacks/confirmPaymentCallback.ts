@@ -363,48 +363,57 @@ export async function confirmPayment(ctx: Context): Promise<void> {
       // Mostra loading imediatamente
       await ctx.answerCbQuery("⏳ Processando assinatura...");
 
-      // Atualiza botão para mostrar loading
-      try {
-        const coordinators = await getCoordinators();
-        const loadingButtons = coordinators.map((coordinator) => {
-          const isCurrentUser = coordinator.telegram_user.id === userId;
-          const hasSigned = Object.values(signatures).some(
-            (sig) => sig.id === coordinator.telegram_user.id
+      // Atualiza botão para mostrar loading (apenas na primeira assinatura)
+      if (Object.keys(signatures).length === 0 && requestData.group_message_id) {
+        try {
+          const financeGroupId = await getWorkgroupId("Financeiro");
+          const coordinators = await getCoordinators();
+          const loadingButtons = coordinators.map((coordinator) => {
+            const isCurrentUser = coordinator.telegram_user.id === userId;
+            const hasSigned = Object.values(signatures).some(
+              (sig) => sig.id === coordinator.telegram_user.id
+            );
+            const buttonText = isCurrentUser
+              ? "⏳ Processando..."
+              : `${hasSigned ? "✅ " : ""}${
+                  coordinator.telegram_user.first_name
+                }`;
+            const callbackData = `confirm_${coordinator.telegram_user.id}_${requestId}`;
+            return Markup.button.callback(buttonText, callbackData);
+          });
+
+          const viewSpreadsheetButton = Markup.button.url(
+            "📊 Ver Planilha",
+            `https://docs.google.com/spreadsheets/d/${requestData.project.spreadsheet_id}`
           );
-          const buttonText = isCurrentUser
-            ? "⏳ Processando..."
-            : `${hasSigned ? "✅ " : ""}${
-                coordinator.telegram_user.first_name
-              }`;
-          const callbackData = `confirm_${coordinator.telegram_user.id}_${requestId}`;
-          return Markup.button.callback(buttonText, callbackData);
-        });
+          const cancelButton = Markup.button.callback(
+            "❌ CANCELAR",
+            `cancel_payment_${requestData.id}`
+          );
 
-        const viewSpreadsheetButton = Markup.button.url(
-          "📊 Ver Planilha",
-          `https://docs.google.com/spreadsheets/d/${requestData.project.spreadsheet_id}`
-        );
-        const cancelButton = Markup.button.callback(
-          "❌ CANCELAR",
-          `cancel_payment_${requestData.id}`
-        );
+          const loadingKeyboard = Markup.inlineKeyboard([
+            loadingButtons,
+            [viewSpreadsheetButton, cancelButton],
+          ]);
 
-        const loadingKeyboard = Markup.inlineKeyboard([
-          loadingButtons,
-          [viewSpreadsheetButton, cancelButton],
-        ]);
-
-        const messageText = buildPaymentText(
-          requestData,
-          `💰💰💰 ${requestData.transactionType.toUpperCase()} 💰💰💰`,
-          signatures
-        );
-        await ctx.editMessageText(messageText, {
-          ...loadingKeyboard,
-          parse_mode: "MarkdownV2"
-        });
-      } catch (error: any) {
-        console.error("Erro ao mostrar loading:", error);
+          const messageText = buildPaymentText(
+            requestData,
+            `💰💰💰 ${requestData.transactionType.toUpperCase()} 💰💰💰`,
+            signatures
+          );
+          await ctx.telegram.editMessageText(
+            financeGroupId,
+            requestData.group_message_id,
+            undefined,
+            messageText,
+            {
+              ...loadingKeyboard,
+              parse_mode: "MarkdownV2"
+            }
+          );
+        } catch (error: any) {
+          console.error("Erro ao mostrar loading:", error);
+        }
       }
 
       // Adiciona a assinatura usando o ID do usuário como chave
@@ -439,11 +448,22 @@ export async function confirmPayment(ctx: Context): Promise<void> {
 
       await updatePaymentRequest(requestId, { signatures });
 
-      if (Object.keys(signatures).length === 2) {
-        // Imediatamente desabilita os botões para evitar cliques duplos
+      // Re-read do Firebase para pegar estado real das assinaturas (evita race condition)
+      const refreshedData = await getRequestData(requestId);
+      const actualSignatures: Record<number, TelegramUserInfo> =
+        refreshedData?.signatures || {};
+
+      if (Object.keys(actualSignatures).length >= 2) {
+        // Se ja foi finalizado por outro callback, evita dupla finalizacao
+        if (refreshedData?.status === "confirmed") {
+          await ctx.answerCbQuery("Pagamento ja confirmado por outro coordenador.");
+          return;
+        }
+        let financeGroupId = "";
+        // Desabilita os botões imediatamente para evitar cliques duplos
         if (requestData.group_message_id) {
           try {
-            const financeGroupId = await getWorkgroupId("Financeiro");
+            financeGroupId = await getWorkgroupId("Financeiro");
             const processingText = buildPaymentText(
               requestData,
               `💰💰💰 ${requestData.transactionType.toUpperCase()} 💰💰💰`
@@ -460,12 +480,45 @@ export async function confirmPayment(ctx: Context): Promise<void> {
             console.error("Erro ao desabilitar botões:", error);
           }
         }
-        await updateGoogleSheetAndRequest(
+        const success = await updateGoogleSheetAndRequest(
           requestData,
           requestId,
-          signatures,
+          actualSignatures,
           ctx
         );
+        if (!success && requestData.group_message_id) {
+          try {
+            const groupId = financeGroupId || await getWorkgroupId("Financeiro");
+            const coordinators = await getCoordinators();
+            const coordinatorButtons = buildCoordinatorButtons(
+              coordinators,
+              actualSignatures,
+              requestId
+            );
+            const viewSpreadsheetButton = Markup.button.url(
+              "📊 Ver Planilha",
+              `https://docs.google.com/spreadsheets/d/${requestData.project.spreadsheet_id}`
+            );
+            const keyboard = Markup.inlineKeyboard([
+              coordinatorButtons,
+              [viewSpreadsheetButton],
+            ]);
+            const messageText = buildPaymentText(
+              requestData,
+              `⚠️ Erro ao confirmar pagamento. Tente novamente.\n\n💰💰💰 ${requestData.transactionType.toUpperCase()} 💰💰💰`,
+              actualSignatures
+            );
+            await ctx.telegram.editMessageText(
+              groupId,
+              requestData.group_message_id,
+              undefined,
+              messageText,
+              { ...keyboard, parse_mode: "MarkdownV2" }
+            );
+          } catch (error: any) {
+            console.error("Erro ao reativar botões após falha:", error);
+          }
+        }
         return;
       }
 
@@ -476,7 +529,7 @@ export async function confirmPayment(ctx: Context): Promise<void> {
           const coordinators = await getCoordinators();
           const coordinatorButtons = buildCoordinatorButtons(
             coordinators,
-            signatures,
+            actualSignatures,
             requestId
           );
           const viewSpreadsheetButton = Markup.button.url(
@@ -496,7 +549,7 @@ export async function confirmPayment(ctx: Context): Promise<void> {
           const messageText = buildPaymentText(
             requestData,
             `💰💰💰 ${requestData.transactionType.toUpperCase()} 💰💰💰`,
-            signatures
+            actualSignatures
           );
           await ctx.telegram.editMessageText(
             financeGroupId,

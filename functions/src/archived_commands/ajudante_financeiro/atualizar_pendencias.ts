@@ -7,7 +7,7 @@ import {
   getProjectDetailsPendenciasCount,
 } from "../../services/google";
 import projectsSpreadsheet from "../../credentials/projectsSpreadsheet.json";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupByName, isDriveWorkgroup } from "../../services/workgroupService";
 import {
   getFinanceProjects,
   saveFinanceProjects,
@@ -25,10 +25,8 @@ export async function processProjectsByStatus(
 
     // Restrição: somente no grupo Financeiro
     const currentChatId = ctx.chat?.id?.toString();
-    const financeiroGroup = workgroups.find(
-      (group: any) => group.label === projectsSpreadsheet.workgroup
-    );
-    if (!financeiroGroup) {
+    const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
+    if (!financeiroGroup || !isDriveWorkgroup(financeiroGroup)) {
       console.log("[atualizar_pendencias] Grupo Financeiro não configurado.");
       return ctx.reply("Workgroup Financeiro não configurado.");
     }
@@ -198,10 +196,8 @@ export async function listProjectsInProgress(ctx: Context): Promise<void> {
 
     // Restrição: somente no grupo Financeiro
     const currentChatId = ctx.chat?.id?.toString();
-    const financeiroGroup = workgroups.find(
-      (group: any) => group.label === projectsSpreadsheet.workgroup
-    );
-    if (!financeiroGroup || currentChatId !== financeiroGroup.value) {
+    const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
+    if (!financeiroGroup || !isDriveWorkgroup(financeiroGroup) || currentChatId !== financeiroGroup.value) {
       await ctx.reply(
         "Este comando só pode ser executado no grupo Financeiro."
       );
@@ -487,10 +483,8 @@ export async function processSpecificProject(
 
     // Restrição: somente no grupo Financeiro
     const currentChatId = ctx.chat?.id?.toString();
-    const financeiroGroup = workgroups.find(
-      (group: any) => group.label === projectsSpreadsheet.workgroup
-    );
-    if (!financeiroGroup || currentChatId !== financeiroGroup.value) {
+    const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
+    if (!financeiroGroup || !isDriveWorkgroup(financeiroGroup) || currentChatId !== financeiroGroup.value) {
       await ctx.reply(
         "Este comando só pode ser executado no grupo Financeiro."
       );
@@ -621,10 +615,8 @@ function registerAtualizarPendenciasCommand(bot: Telegraf) {
 
       // Restrição: somente no grupo Financeiro
       const currentChatId = ctx.chat?.id?.toString();
-      const financeiroGroup = workgroups.find(
-        (group: any) => group.label === projectsSpreadsheet.workgroup
-      );
-      if (!financeiroGroup || currentChatId !== financeiroGroup.value) {
+      const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
+      if (!financeiroGroup || !isDriveWorkgroup(financeiroGroup) || currentChatId !== financeiroGroup.value) {
         await ctx.reply(
           "Este comando só pode ser executado no grupo Financeiro."
         );

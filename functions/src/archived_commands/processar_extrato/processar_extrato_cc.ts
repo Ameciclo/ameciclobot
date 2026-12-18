@@ -10,7 +10,7 @@ import {
   uploadCSVToDrive,
 } from "../../services/google";
 import { getMonthNamePortuguese } from "../../utils/utils";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupByName } from "../../services/workgroupService";
 import bbStatementCodeEquivalences from "../../credentials/bbStatementCodeEquivalences.json";
 import iconv from "iconv-lite";
 
@@ -160,9 +160,7 @@ function registerProcessarExtratosCcCommand(bot: Telegraf) {
 
       // Restrição: somente no grupo Financeiro
       const currentChatId = ctx.chat?.id?.toString();
-      const financeiroGroup = workgroups.find(
-        (group: any) => group.label === projectsSpreadsheet.workgroup
-      );
+      const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
       if (!financeiroGroup || currentChatId !== financeiroGroup.value) {
         await ctx.reply(
           "Este comando só pode ser executado no grupo Financeiro."

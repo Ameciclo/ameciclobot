@@ -2,7 +2,7 @@ import { Context, Telegraf } from "telegraf";
 import { createDocument, listFolders } from "../../services/google";
 import { setTempData, getCachedFolders, setCachedFolders } from "../../services/firebase";
 // Importa a lista de grupos a partir do arquivo de configuração
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupConfig } from "../../services/workgroupService";
 
 function createFolderKeyboard(subfolders: any[], tempId: string) {
   const buttons = [
@@ -76,9 +76,7 @@ function registerDocumentoCommand(bot: Telegraf) {
       const fullTitle = `Documento - ${formattedDate} - ${originalTitle}`;
 
       // Procura a configuração do grupo a partir do chat.id comparando com o campo "value"
-      const groupConfig = workgroups.find(
-        (group: any) => group.value === String(chat.id)
-      );
+      const groupConfig = await getWorkgroupConfig(chat.id);
       if (!groupConfig) {
         return ctx.reply(
           "Este grupo não possui uma pasta configurada para documentos."

@@ -136,15 +136,13 @@ export async function registerComplementarEventoCommand(bot: Telegraf) {
 
       // Determina a pasta baseada no workgroup do evento
       const workgroupId = event.extendedProperties?.private?.workgroup;
-      let folderId = "1mahWKZYr9kRgodUU-uO_TAcYBM2MgYbJ"; // Pasta padrão (Tecnologia)
-      
-      if (workgroupId) {
-        const workgroups = require("../credentials/workgroupsfolders.json");
-        const workgroup = workgroups.find((g: any) => g.value.toString() === workgroupId);
-        if (workgroup) {
-          folderId = workgroup.folderId;
-        }
+      const { getWorkgroupConfig } = await import("../services/workgroupService");
+      const workgroup = await getWorkgroupConfig(workgroupId || String(ctx.chat?.id));
+      if (!workgroup) {
+        await ctx.reply("❌ Drive não configurado ou desativado para o grupo do evento.");
+        return;
       }
+      const folderId = workgroup.folderId;
 
       // Prepara o nome do arquivo
       const date = formatDate(new Date());

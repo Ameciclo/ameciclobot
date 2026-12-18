@@ -1,6 +1,6 @@
 import { Context, Markup, Telegraf } from "telegraf";
 import projectsSpreadsheet from "../credentials/projectsSpreadsheet.json";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupByName, isDriveWorkgroup } from "../services/workgroupService";
 import { processExtratoCallback, processPdfInteligenteCallback } from "../callbacks/ajudanteFinanceiroCallback";
 
 export function registerAjudanteFinanceiroCommand(bot: Telegraf) {
@@ -11,11 +11,9 @@ export function registerAjudanteFinanceiroCommand(bot: Telegraf) {
       
       // Validação do grupo financeiro primeiro
       const currentChatId = ctx.chat?.id?.toString();
-      const financeiroGroup = workgroups.find(
-        (group: any) => group.label === projectsSpreadsheet.workgroup
-      );
+      const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
 
-      if (!financeiroGroup || currentChatId !== financeiroGroup.value) {
+      if (!financeiroGroup || !isDriveWorkgroup(financeiroGroup) || currentChatId !== financeiroGroup.value) {
         return ctx.reply("❌ Este comando só pode ser executado no grupo Financeiro.");
       }
 

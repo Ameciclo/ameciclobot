@@ -1,7 +1,7 @@
 import { Telegraf, Context } from "telegraf";
 import { Markup } from "telegraf";
 import { getEventById, updateEventWorkgroup } from "../services/google";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { listWorkgroups, getWorkgroupByChatId } from "../services/workgroupService";
 import { buildDailyAgendaMessage } from "../utils/eventMessages";
 import { escapeMarkdownV2 } from "../utils/utils";
 
@@ -31,7 +31,7 @@ export const atribuirEventoCommand = {
         // Verificar se já está atribuído
         const currentWorkgroup = event.extendedProperties?.private?.workgroup;
         if (currentWorkgroup) {
-          const group = workgroups.find((g: any) => g.value.toString() === currentWorkgroup);
+          const group = await getWorkgroupByChatId(currentWorkgroup);
           const groupName = group ? group.label : "Grupo desconhecido";
           await ctx.reply(`⚠️ Este evento já está atribuído ao grupo: **${groupName}**`, {
             parse_mode: "Markdown"
@@ -40,7 +40,7 @@ export const atribuirEventoCommand = {
         }
 
         // Criar teclado com grupos de trabalho
-        const buttons = workgroups.map((group: any) =>
+        const buttons = (await listWorkgroups()).map(group =>
           Markup.button.callback(
             `📋 ${group.label}`,
             `assign_to_${group.value}_${eventId}`
@@ -64,13 +64,13 @@ export const atribuirEventoCommand = {
     });
 
     // Handler para os callbacks de atribuição
-    bot.action(/^assign_to_(\d+)_(.+)$/, async (ctx) => {
+    bot.action(/^assign_to_(-\d+)_(.+)$/, async (ctx) => {
       const match = ctx.match;
       const groupId = match[1];
       const eventId = match[2];
       
       try {
-        const group = workgroups.find((g: any) => g.value.toString() === groupId);
+        const group = await getWorkgroupByChatId(groupId);
         if (!group) {
           await ctx.answerCbQuery("❌ Grupo não encontrado");
           return;

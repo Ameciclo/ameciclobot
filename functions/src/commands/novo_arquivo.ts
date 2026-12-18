@@ -3,6 +3,7 @@ import { setTempData } from "../services/firebase";
 import { getOrCacheFolderLevel, forceUpdateFolderTree, getWorkgroupConfig } from "../services/folderService";
 import { createFolderNavigationKeyboard } from "../callbacks/folderNavigationCallback";
 import { createDocument, createPresentation, createForm, createSheet, uploadInvoice } from "../services/google";
+import { finalizeCreatedFile } from "../services/createdFileService";
 import { isStopFlagSet } from "./pare_tudo";
 
 // Função para sanitizar nome do arquivo
@@ -18,8 +19,8 @@ function sanitizeFileName(text: string, maxLength = 50): string {
 }
 
 // Função para gerar nome do arquivo no modo arquivar
-function generateArchiveFileName(document: any, ctx: Context, customName?: string): string {
-  const groupConfig = getWorkgroupConfig(String(ctx.chat?.id || 0));
+async function generateArchiveFileName(document: any, ctx: Context, customName?: string): Promise<string> {
+  const groupConfig = await getWorkgroupConfig(String(ctx.chat?.id || 0));
   const groupName = groupConfig?.label || "Arquivo";
   
   const originalName = document.file_name || "arquivo";
@@ -76,7 +77,7 @@ async function handleArquivarMode(ctx: Context) {
     return ctx.reply("Erro: não foi possível identificar o chat.");
   }
 
-  const groupConfig = getWorkgroupConfig(chatId);
+  const groupConfig = await getWorkgroupConfig(chatId);
   if (!groupConfig) {
     return ctx.reply("Este grupo não está configurado para arquivamento.");
   }
@@ -93,7 +94,7 @@ async function handleArquivarMode(ctx: Context) {
   if (maybeFolderId && folderIdRegex.test(maybeFolderId)) {
     const directFolderId = maybeFolderId;
     const directCustomName = parts.slice(1).join(' ').trim() || undefined;
-    const fileName = generateArchiveFileName(document, ctx, directCustomName);
+    const fileName = await generateArchiveFileName(document, ctx, directCustomName);
     
     const statusMsg = await ctx.reply("🔄 Arquivando diretamente...");
     
@@ -138,7 +139,7 @@ async function handleArquivarMode(ctx: Context) {
     return;
   }
   
-  const fileName = generateArchiveFileName(document, ctx, customName);
+  const fileName = await generateArchiveFileName(document, ctx, customName);
   
   const workgroupId = String(chatId);
   
@@ -179,7 +180,7 @@ export async function handleFileCreation(ctx: Context, fileType: string, title: 
     return ctx.reply("Este comando deve ser usado em um grupo de trabalho.");
   }
 
-  const groupConfig = getWorkgroupConfig(chat.id);
+  const groupConfig = await getWorkgroupConfig(chat.id);
   if (!groupConfig) {
     return ctx.reply("Este grupo não possui uma pasta configurada.");
   }
@@ -223,46 +224,22 @@ export async function handleFileCreation(ctx: Context, fileType: string, title: 
         return ctx.reply("Tipo de arquivo não reconhecido.");
     }
 
-    if (!documentId) {
-      return ctx.reply(`Não foi possível obter o ID do ${documentType.toLowerCase()} criado.`);
-    }
-
-    // Carrega estrutura de pastas (raiz)
-    const workgroupId = String(chat.id);
-    let rootNode = await getOrCacheFolderLevel(workgroupId, groupConfig.folderId, groupConfig.label);
-    
-    if (!rootNode) {
-      await ctx.editMessageText("🔄 Carregando estrutura de pastas...");
-      rootNode = await getOrCacheFolderLevel(workgroupId, groupConfig.folderId, groupConfig.label, true);
-      
-      if (!rootNode) {
-        return ctx.editMessageText("❌ Erro ao carregar estrutura de pastas.");
-      }
-    }
-
-    const tempId = Date.now().toString(36);
-    await setTempData(tempId, {
-      mode: 'create',
-      documentId,
-      documentType,
-      documentTitle: fullTitle,
-      workgroupId: workgroupId,
-      breadcrumb: [],
-      currentFolderId: groupConfig.folderId
-    }, 300);
-
-    const keyboard = createFolderNavigationKeyboard(rootNode, tempId);
-    
-    const createCommand = `/criar_pasta ${groupConfig.folderId} [nome da pasta]`;
-    
-    return ctx.editMessageText(
-      `Para criar pasta: <code>${createCommand}</code>\n\n${documentType} "${fullTitle}" criado com sucesso!\nEscolha onde salvá-lo:`,
-      { reply_markup: { inline_keyboard: keyboard }, parse_mode: 'HTML' }
-    );
   } catch (error) {
     console.error(`Erro ao criar ${fileType}:`, error);
     return ctx.reply(`Ocorreu um erro ao criar o ${fileType}. Tente novamente mais tarde.`);
   }
+
+  if (!documentId) {
+    return ctx.reply(`Não foi possível obter o ID do ${documentType.toLowerCase()} criado.`);
+  }
+
+  return finalizeCreatedFile(ctx, {
+    documentId,
+    documentType,
+    title: fullTitle,
+    linkWorkgroupId: String(chat.id),
+    groupConfig,
+  });
 }
 
 function registerNovoArquivoCommand(bot: Telegraf) {
@@ -322,7 +299,7 @@ function registerNovoArquivoCommand(bot: Telegraf) {
         return;
       }
       
-      const groupConfig = getWorkgroupConfig(chatId);
+      const groupConfig = await getWorkgroupConfig(chatId);
       if (!groupConfig) {
         await ctx.editMessageText("❌ Este grupo não está configurado.");
         return;

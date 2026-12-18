@@ -1,4 +1,5 @@
 import { admin } from "../config/firebaseInit";
+import { getWorkgroupByName } from "./workgroupService";
 import {
   AmecicloUser,
   PaymentRequest,
@@ -214,22 +215,12 @@ export async function sendProjectsToDB(projectsJson: any) {
 }
 
 export async function getFinancesGroupId(): Promise<string> {
-  try {
-    const snapshot = await admin.database().ref("/workgroups/").once("value");
-    const data = snapshot.val() || {};
-    const group = process.env.DEV_MODE ? "DEVTEST" : "Financeiro";
-    return data[group];
-  } catch (err) {
-    console.error("Erro ao buscar ID do grupo financeiro:", err);
-    return "";
-  }
+  return getWorkgroupId(process.env.DEV_MODE ? "DEVTEST" : "Financeiro");
 }
 
 export async function getWorkgroupId(workgroupName: string): Promise<string> {
   try {
-    const snapshot = await admin.database().ref("/workgroups/").once("value");
-    const data = snapshot.val() || {};
-    return data[workgroupName] || "";
+    return (await getWorkgroupByName(workgroupName))?.value || "";
   } catch (err) {
     console.error(`Erro ao buscar ID do grupo de trabalho`);
     return "";
@@ -663,6 +654,35 @@ export async function getTempData(key: string): Promise<any> {
     console.error('Erro ao buscar dados temporários:', error);
     return null;
   }
+}
+
+export interface DrivePendingMove {
+  documentId: string;
+  title: string;
+  documentType: string;
+  url: string;
+  workgroupId: string;
+  destinationFolderId: string;
+  createdBy: string;
+  createdAt: string;
+  status: "created";
+}
+
+/**
+ * Cria a pendência somente se ainda não existir. Uma transação evita
+ * sobrescrever uma pendência criada por outro usuário ou duplicar o nó.
+ */
+export async function registerDrivePendingMove(
+  pending: DrivePendingMove
+): Promise<boolean> {
+  const pendingRef = admin.database().ref(`drive_pending_moves/${pending.documentId}`);
+  const result = await pendingRef.transaction(current => {
+    if (current !== null && current !== undefined) {
+      return undefined;
+    }
+    return pending;
+  });
+  return Boolean(result?.committed);
 }
 
 export async function getCachedFolders(parentFolderId: string): Promise<any[]> {

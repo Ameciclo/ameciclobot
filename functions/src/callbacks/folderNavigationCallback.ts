@@ -8,16 +8,59 @@ import {
 import { getTempData, setTempData } from "../services/firebase";
 import { moveDocumentToFolder, uploadInvoice } from "../services/google";
 import { isStopFlagSet } from "../commands/pare_tudo";
+import { buildGoogleDriveSelectUrl, getDocumentUrl, getWorkgroupFolderUrl } from "../utils/ameciclistas";
 
 interface BreadcrumbEntry {
   id: string;
   name: string;
 }
 
+interface PostCreationKeyboardParams {
+  webSelectUrl: string;
+  documentId: string;
+  documentType: string;
+  folderId: string;
+  folderUrl?: string;
+}
+
+/**
+ * Teclado exibido logo após a criação de um arquivo.
+ * A escolha da pasta acontece no MiniApp; os demais botões apenas abrem
+ * o arquivo criado e a pasta raiz do GT.
+ */
+export function createPostCreationKeyboard(params: PostCreationKeyboardParams): any[][] {
+  return [
+    [{ text: "Escolher subpasta no MiniApp", url: params.webSelectUrl }],
+    [
+      {
+        text: "Abrir documento",
+        url: getDocumentUrl(params.documentType, params.documentId),
+      },
+      {
+        text: "Abrir pasta do GT",
+        url: getWorkgroupFolderUrl(params.folderId, params.folderUrl),
+      },
+    ],
+  ];
+}
+
+function getWebSelectUrl(tempData: any): string | undefined {
+  if (!tempData || tempData.mode !== "create") return undefined;
+  const { workgroupId, documentId, documentType, documentTitle } = tempData;
+  if (!workgroupId || !documentId || !documentType || !documentTitle) return undefined;
+  return buildGoogleDriveSelectUrl({
+    workgroupId: String(workgroupId),
+    documentId: String(documentId),
+    documentType: String(documentType),
+    documentTitle: String(documentTitle),
+  });
+}
+
 export function createFolderNavigationKeyboard(
   node: FolderNode,
   tempId: string,
-  showBack: boolean = false
+  showBack: boolean = false,
+  webSelectUrl?: string
 ): any[][] {
   const buttons = [];
   
@@ -60,6 +103,10 @@ export function createFolderNavigationKeyboard(
       buttons.push(row);
     }
   }
+
+  if (webSelectUrl) {
+    buttons.push([{ text: "🌐 Escolher pasta no site", url: webSelectUrl }]);
+  }
   
   buttons.push([
     { text: "🔄 Atualizar Pastas", callback_data: `upd_fld:${tempId}` },
@@ -85,6 +132,11 @@ export function registerFolderNavigationCallbacks(bot: Telegraf) {
       }
       
       const workgroupId = tempData.workgroupId || String(ctx.chat?.id);
+      const groupConfig = await getWorkgroupConfig(workgroupId);
+      if (!groupConfig || String(ctx.chat?.id) !== groupConfig.value) {
+        await ctx.editMessageText("❌ Grupo não configurado ou Drive desativado.");
+        return;
+      }
       const currentFolderId = tempData.currentFolderId;
       
       if (!currentFolderId) {
@@ -95,7 +147,7 @@ export function registerFolderNavigationCallbacks(bot: Telegraf) {
       const currentBreadcrumb: BreadcrumbEntry[] = tempData.breadcrumb || [];
       const currentFolderName = currentBreadcrumb.length > 0
         ? currentBreadcrumb[currentBreadcrumb.length - 1].name
-        : getWorkgroupConfig(workgroupId)?.label || "Raiz";
+        : groupConfig.label;
       
       const currentLevel = await getOrCacheFolderLevel(workgroupId, currentFolderId, currentFolderName);
       if (!currentLevel) {
@@ -128,9 +180,10 @@ export function registerFolderNavigationCallbacks(bot: Telegraf) {
         currentFolderId: selectedChild.id
       }, 300);
       
-      const keyboard = createFolderNavigationKeyboard(childLevel, tempId, true);
+      const webSelectUrl = getWebSelectUrl({ ...tempData, breadcrumb: newBreadcrumb, currentFolderId: selectedChild.id });
+      const keyboard = createFolderNavigationKeyboard(childLevel, tempId, true, webSelectUrl);
       
-      const rootName = getWorkgroupConfig(workgroupId)?.label || "Raiz";
+      const rootName = groupConfig.label;
       const breadcrumbStr = newBreadcrumb.map(b => b.name).join(' → ');
       const breadcrumb = breadcrumbStr ? ` → ${breadcrumbStr}` : '';
       const createCommand = `/criar_pasta ${selectedChild.id} [nome da pasta]`;
@@ -159,6 +212,11 @@ export function registerFolderNavigationCallbacks(bot: Telegraf) {
       }
       
       const workgroupId = tempData.workgroupId || String(ctx.chat?.id);
+      const groupConfig = await getWorkgroupConfig(workgroupId);
+      if (!groupConfig || String(ctx.chat?.id) !== groupConfig.value) {
+        await ctx.editMessageText("❌ Grupo não configurado ou Drive desativado.");
+        return;
+      }
       const currentBreadcrumb: BreadcrumbEntry[] = tempData.breadcrumb || [];
       
       if (currentBreadcrumb.length === 0) {
@@ -172,11 +230,6 @@ export function registerFolderNavigationCallbacks(bot: Telegraf) {
       let parentFolderName: string;
       
       if (parentBreadcrumb.length === 0) {
-        const groupConfig = getWorkgroupConfig(workgroupId);
-        if (!groupConfig) {
-          await ctx.editMessageText("❌ Grupo não configurado.");
-          return;
-        }
         parentFolderId = groupConfig.folderId;
         parentFolderName = groupConfig.label;
       } else {
@@ -199,9 +252,10 @@ export function registerFolderNavigationCallbacks(bot: Telegraf) {
         currentFolderId: parentFolderId
       }, 300);
       
-      const keyboard = createFolderNavigationKeyboard(parentLevel, tempId, parentBreadcrumb.length > 0);
+      const webSelectUrl = getWebSelectUrl({ ...tempData, breadcrumb: parentBreadcrumb, currentFolderId: parentFolderId });
+      const keyboard = createFolderNavigationKeyboard(parentLevel, tempId, parentBreadcrumb.length > 0, webSelectUrl);
       
-      const rootName = getWorkgroupConfig(workgroupId)?.label || "Raiz";
+      const rootName = groupConfig.label;
       const breadcrumbStr = parentBreadcrumb.map(b => b.name).join(' → ');
       const breadcrumb = breadcrumbStr ? ` → ${breadcrumbStr}` : '';
       const createCommand = `/criar_pasta ${parentFolderId} [nome da pasta]`;
@@ -230,7 +284,12 @@ export function registerFolderNavigationCallbacks(bot: Telegraf) {
         return;
       }
       
-      const folderId = tempData.currentFolderId || tempData.workgroupId;
+      const groupConfig = await getWorkgroupConfig(tempData.workgroupId);
+      if (!groupConfig || String(ctx.chat?.id) !== groupConfig.value) {
+        await ctx.editMessageText("❌ Grupo não configurado ou Drive desativado.");
+        return;
+      }
+      const folderId = tempData.currentFolderId || groupConfig.folderId;
       
       if (tempData.mode === 'archive') {
         await handleArchiveFile(ctx, tempData, folderId);
@@ -258,9 +317,9 @@ export function registerFolderNavigationCallbacks(bot: Telegraf) {
       }
       
       const workgroupId = tempData.workgroupId || String(ctx.chat?.id);
-      const groupConfig = getWorkgroupConfig(workgroupId);
+      const groupConfig = await getWorkgroupConfig(workgroupId);
       
-      if (!groupConfig) {
+      if (!groupConfig || String(ctx.chat?.id) !== groupConfig.value) {
         await ctx.editMessageText("❌ Grupo não configurado.");
         return;
       }
@@ -280,7 +339,9 @@ export function registerFolderNavigationCallbacks(bot: Telegraf) {
         currentFolderId: rootNode.id
       }, 300);
       
-      const keyboard = createFolderNavigationKeyboard(rootNode, tempId);
+      const refreshedData = { ...tempData, breadcrumb: [], currentFolderId: rootNode.id };
+      const webSelectUrl = getWebSelectUrl(refreshedData);
+      const keyboard = createFolderNavigationKeyboard(rootNode, tempId, false, webSelectUrl);
       
       const createCommand = `/criar_pasta ${rootNode.id} [nome da pasta]`;
       
@@ -345,7 +406,6 @@ async function handleArchiveFile(ctx: Context, tempData: any, folderId: string):
     }
   }
 }
-
 async function handleMoveDocument(ctx: Context, tempData: any, folderId: string) {
   try {
     await moveDocumentToFolder(tempData.documentId, folderId);
@@ -367,20 +427,5 @@ async function handleMoveDocument(ctx: Context, tempData: any, folderId: string)
   } catch (error) {
     console.error("Erro ao mover documento:", error);
     await ctx.editMessageText("❌ Erro ao mover documento. Tente novamente.");
-  }
-}
-
-function getDocumentUrl(documentType: string, documentId: string): string {
-  switch (documentType.toLowerCase()) {
-    case 'documento':
-      return `https://docs.google.com/document/d/${documentId}/edit`;
-    case 'apresentação':
-      return `https://docs.google.com/presentation/d/${documentId}/edit`;
-    case 'planilha':
-      return `https://docs.google.com/spreadsheets/d/${documentId}/edit`;
-    case 'formulário':
-      return `https://docs.google.com/forms/d/${documentId}/edit`;
-    default:
-      return `https://drive.google.com/file/d/${documentId}/view`;
   }
 }

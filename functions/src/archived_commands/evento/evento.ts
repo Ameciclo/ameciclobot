@@ -1,18 +1,15 @@
 import { Context, Telegraf } from "telegraf";
 import { sendChatCompletion } from "../../services/azure";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupByChatId } from "../../services/workgroupService";
 import calendars from "../../credentials/calendars.json";
 import { buildEventMessage } from "../../utils/eventMessages";
-
-// Converte a lista de workgroups para um array de IDs numéricos
-const ALLOWED_GROUPS = workgroups.map((group: any) => Number(group.value));
 
 function registerEventoCommand(bot: Telegraf) {
   bot.command("evento", async (ctx: Context) => {
     try {
       console.log("[evento] Iniciando comando /evento");
       const chatId = ctx.chat?.id;
-      if (!chatId || !ALLOWED_GROUPS.includes(Number(chatId))) {
+      if (!chatId || !await getWorkgroupByChatId(chatId)) {
         console.log("[evento] Chat não autorizado.");
         await ctx.reply(
           "Este comando só pode ser usado nos grupos de trabalho da Ameciclo."

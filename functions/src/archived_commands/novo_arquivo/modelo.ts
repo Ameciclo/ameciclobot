@@ -3,7 +3,7 @@ import { Context, Telegraf, Markup } from "telegraf";
 import { listModelsFromFolder } from "../../services/google";
 import { setTempData } from "../../services/firebase";
 import { getPreviewTitle } from "../../utils/utils";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupConfig } from "../../services/workgroupService";
 
 async function registerModeloCommand(bot: Telegraf) {
   bot.command("modelo", async (ctx: Context) => {
@@ -37,9 +37,7 @@ async function registerModeloCommand(bot: Telegraf) {
         return ctx.reply("O comando /modelo deve ser usado em um grupo de trabalho.");
       }
       
-      const groupConfig = workgroups.find(
-        (group: any) => group.value === String(chat.id)
-      );
+      const groupConfig = await getWorkgroupConfig(chat.id);
       if (!groupConfig) {
         return ctx.reply("Este grupo não possui uma pasta configurada.");
       }

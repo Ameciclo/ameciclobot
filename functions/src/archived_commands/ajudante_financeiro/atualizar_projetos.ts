@@ -6,7 +6,7 @@ import {
   getSummaryData,
 } from "../../services/google";
 import projectsSpreadsheet from "../../credentials/projectsSpreadsheet.json";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupByName } from "../../services/workgroupService";
 import { sendProjectsToDB } from "../../services/firebase";
 
 function registerAtualizarProjetosCommand(bot: Telegraf) {
@@ -17,10 +17,7 @@ function registerAtualizarProjetosCommand(bot: Telegraf) {
       console.log(`[atualizar_projetos] Chat ID atual: ${currentChatId}`);
       console.log(`[atualizar_projetos] Procurando workgroup: ${projectsSpreadsheet.workgroup}`);
 
-      const financeiroGroup = workgroups.find(
-        (group: any) => group.label === projectsSpreadsheet.workgroup
-      );
-      console.log(`[atualizar_projetos] Workgroups disponíveis:`, workgroups.map(g => g.label));
+      const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
 
       if (!financeiroGroup) {
         console.log("[atualizar_projetos] Grupo Financeiro não configurado.");

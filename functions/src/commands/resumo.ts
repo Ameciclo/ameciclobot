@@ -1,15 +1,13 @@
 import { Context, Telegraf } from "telegraf";
 import { sendChatCompletion } from "../services/groq";
-import workgroups from "../credentials/workgroupsfolders.json";
-
-const ALLOWED_GROUPS = workgroups.map((group: any) => Number(group.value));
+import { getWorkgroupByChatId } from "../services/workgroupService";
 
 function registerResumoCommand(bot: Telegraf) {
   bot.command("resumo", async (ctx: Context) => {
     try {
       console.log("[resumo] Iniciando comando /resumo");
       const chatId = ctx.chat?.id;
-      if (!chatId || !ALLOWED_GROUPS.includes(Number(chatId))) {
+      if (!chatId || !await getWorkgroupByChatId(chatId)) {
         console.log("[resumo] Chat não autorizado.");
         await ctx.reply(
           "Este comando só pode ser usado nos grupos de trabalho da Ameciclo."

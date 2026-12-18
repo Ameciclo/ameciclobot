@@ -30,7 +30,7 @@ import { handleCreateEvent } from "./handlers/createEventHandler";
 import { handleSalePaymentConfirmed } from "./handlers/salePaymentHandler";
 
 import { getCoordinators } from "./services/firebase";
-import workgroups from "./credentials/workgroupsfolders.json";
+import { getWorkgroupByName } from "./services/workgroupService";
 import projectsSpreadsheet from "./credentials/projectsSpreadsheet.json";
 
 import { onSchedule } from "firebase-functions/v2/scheduler";
@@ -63,11 +63,10 @@ export const sendPaymentRequest = onValueCreated(
     region: "us-central1"
   },
   async (event) => {
-    const financeiroGroup = workgroups.find(
-      (group: any) => group.label === projectsSpreadsheet.workgroup
-    );
+    const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
+    if (!financeiroGroup) throw new Error("FINANCE_WORKGROUP_NOT_CONFIGURED");
     const coordinators = await getCoordinators();
-    const groupChatId = financeiroGroup!.value;
+    const groupChatId = financeiroGroup.value;
     const snapshot = event.data;
     const request = snapshot.val() as PaymentRequest;
 

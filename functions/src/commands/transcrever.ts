@@ -1,9 +1,7 @@
 import { Context, Telegraf } from "telegraf";
 import { transcribeAudioWithGladia } from "../services/gladia";
 import { getTranscriptionSettings, setAutoTranscription, setMaxDuration } from "../services/firebase";
-import workgroups from "../credentials/workgroupsfolders.json";
-
-const ALLOWED_GROUPS = workgroups.map((group: any) => Number(group.value));
+import { getWorkgroupByChatId } from "../services/workgroupService";
 
 async function processTranscription(ctx: Context, voice: any): Promise<void> {
   const chatId = ctx.chat?.id;
@@ -46,7 +44,7 @@ async function processTranscription(ctx: Context, voice: any): Promise<void> {
 export async function handleAutoTranscription(ctx: Context) {
   try {
     const chatId = ctx.chat?.id;
-    if (!chatId || !ALLOWED_GROUPS.includes(Number(chatId))) {
+    if (!chatId || !await getWorkgroupByChatId(chatId)) {
       return; // Ignora grupos não autorizados
     }
 
@@ -71,7 +69,7 @@ export function registerTranscreverCommand(bot: Telegraf) {
     try {
       console.log("[transcrever] Comando iniciado.");
       const chatId = ctx.chat?.id;
-      if (!chatId || !ALLOWED_GROUPS.includes(Number(chatId))) {
+      if (!chatId || !await getWorkgroupByChatId(chatId)) {
         console.log("[transcrever] Chat não autorizado.");
         await ctx.reply(
           "Este comando só pode ser usado nos grupos de trabalho da Ameciclo."

@@ -2,7 +2,7 @@ import { Context, Markup, Telegraf } from "telegraf";
 // @ts-ignore
 import pdfParse from "pdf-parse";
 import getAccounts from "../../credentials/accounts.json";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupByName } from "../../services/workgroupService";
 
 // Função para converter mês por extenso para número
 function convertMonthToNumber(month: string): string {
@@ -213,9 +213,7 @@ export async function registerArquivarExtratoPdfCommand(bot: Telegraf) {
     try {
       // Restrição: somente no grupo Financeiro
       const currentChatId = ctx.chat?.id?.toString();
-      const financeiroGroup = workgroups.find(
-        (group: any) => group.label === "Financeiro"
-      );
+      const financeiroGroup = await getWorkgroupByName("Financeiro");
       if (!financeiroGroup || currentChatId !== financeiroGroup.value) {
         await ctx.reply(
           "Este comando só pode ser executado no grupo Financeiro."
