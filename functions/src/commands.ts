@@ -17,6 +17,8 @@ import { ajudanteFinanceiroCommand } from "./commands/ajudante_financeiro";
 import { denunciaCommand } from "./commands/denuncia";
 import { limparCachePastasCommand } from "./commands/limpar_cache_pastas";
 import { consumoCommand } from "./commands/consumo";
+import { pareTudoCommand } from "./commands/pare_tudo";
+import { atualizarWorkgroupsCommand } from "./commands/atualizar_workgroups";
 
 export const commandsList = [
   ajudanteFinanceiroCommand,
@@ -38,7 +40,9 @@ export const commandsList = [
 
 // Comandos ocultos (não aparecem na lista principal)
 export const hiddenCommandsList = [
+  atualizarWorkgroupsCommand,
   limparCachePastasCommand,
   consumoCommand,
   presentesCommand,
+  pareTudoCommand,
 ];

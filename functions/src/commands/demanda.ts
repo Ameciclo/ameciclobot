@@ -2,7 +2,7 @@ import { Context, Telegraf } from "telegraf";
 import { appendSheetRowAsPromise } from "../services/google"; // Supondo que você tenha um serviço para integração com Google Sheets
 import { escapeMarkdownV2 } from "../utils/utils";
 import urls from "../credentials/urls.json";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupByName } from "../services/workgroupService";
 
 const MIN_TOPIC_SIZE = 5;
 
@@ -311,9 +311,7 @@ async function handleCommunicationDemand(
     }
 
     // Encontrar grupo de Comunicação
-    const comunicacaoGroup = workgroups.find(
-      (group: any) => group.label === "Comunicação"
-    );
+    const comunicacaoGroup = await getWorkgroupByName("Comunicação");
 
     if (comunicacaoGroup) {
       try {

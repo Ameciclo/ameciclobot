@@ -6,6 +6,8 @@ import {
 } from "../services/firebase";
 import { findRowByRequestId, updateSpreadsheetCell, uploadInvoice } from "../services/google";
 import { formatDate } from "../utils/utils";
+import { getWorkgroupByName, isDriveWorkgroup } from "../services/workgroupService";
+import projectsSpreadsheet from "../credentials/projectsSpreadsheet.json";
 
 function sanitizeFileName(text: string, maxLength = 50): string {
   const sanitized = text
@@ -51,6 +53,11 @@ export async function registerReceiptTypeCallback(
 ): Promise<void> {
   bot.action(/^rt_(.+)_(nf|cf|r|o)$/, async (ctx: Context) => {
     try {
+      const group = await getWorkgroupByName(projectsSpreadsheet.workgroup);
+      if (!group || !isDriveWorkgroup(group) || String(ctx.chat?.id) !== group.value) {
+        await ctx.answerCbQuery("Grupo alterado ou Drive desativado.", { show_alert: true });
+        return;
+      }
       const callbackQuery = ctx.callbackQuery;
       if (!callbackQuery || !("data" in callbackQuery)) {
         await ctx.answerCbQuery("Ação inválida.", { show_alert: true });

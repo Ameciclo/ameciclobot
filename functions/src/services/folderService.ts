@@ -1,6 +1,7 @@
 import { admin } from "../config/firebaseInit";
 import { listFolders } from "./google";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupConfig } from "./workgroupService";
+export { getWorkgroupConfig } from "./workgroupService";
 
 export interface FolderNode {
   id: string;
@@ -18,6 +19,9 @@ interface FolderLevelCache {
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
 export async function clearFolderCache(workgroupId: string): Promise<void> {
+  if (!await getWorkgroupConfig(workgroupId)) {
+    throw new Error("WORKGROUP_DRIVE_NOT_CONFIGURED");
+  }
   try {
     console.log(`Limpando cache de pastas para workgroup ${workgroupId}`);
     await admin.database().ref(`folders/workgroup_${workgroupId}`).remove();
@@ -28,9 +32,9 @@ export async function clearFolderCache(workgroupId: string): Promise<void> {
 }
 
 export async function forceUpdateFolderTree(workgroupId: string): Promise<void> {
-  const groupConfig = workgroups.find((g: any) => g.value === workgroupId);
+  const groupConfig = await getWorkgroupConfig(workgroupId);
   if (!groupConfig) {
-    console.error(`Grupo ${workgroupId} nao encontrado em workgroupsfolders.json`);
+    console.error(`Drive não habilitado/configurado para o chat ${workgroupId}`);
     return;
   }
   await clearFolderCache(workgroupId);
@@ -43,6 +47,7 @@ export async function getOrCacheFolderLevel(
   forceRefresh: boolean = false
 ): Promise<FolderNode | null> {
   try {
+    if (!await getWorkgroupConfig(workgroupId)) return null;
     const levelRef = admin.database().ref(
       `folders/workgroup_${workgroupId}/levels/${folderId}`
     );
@@ -139,8 +144,4 @@ async function listFoldersWithRetry(
   }
 
   return [];
-}
-
-export function getWorkgroupConfig(chatId: number | string) {
-  return workgroups.find((g: any) => g.value === String(chatId));
 }

@@ -9,6 +9,7 @@ import {
   uploadCSVToDrive,
 } from "../services/google";
 import projectsSpreadsheet from "../credentials/projectsSpreadsheet.json";
+import { getWorkgroupByName, isDriveWorkgroup } from "../services/workgroupService";
 import getAccounts from "../credentials/accounts.json";
 import {
   sendProjectsToDB,
@@ -60,6 +61,19 @@ function extractDataFromMessage(ctx: any) {
 }
 
 export function registerAjudanteFinanceiroCallback(bot: Telegraf) {
+  // Revalidar botões já enviados, não apenas o comando que abriu o fluxo.
+  bot.action(/^(arquivar_comprovante|recibo_ressarcimento|processar_extrato|atualizar_pendencias|atualizar_projetos|processar_pdf_inteligente|pdf_manual:.*)$/, async (ctx, next) => {
+    let group;
+    try {
+      group = await getWorkgroupByName(projectsSpreadsheet.workgroup);
+    } catch {
+      return ctx.answerCbQuery("Configuração de grupos indisponível.", { show_alert: true });
+    }
+    if (group && isDriveWorkgroup(group) && String(ctx.chat?.id) === group.value) {
+      return next();
+    }
+    return ctx.answerCbQuery("Grupo alterado ou Drive desativado.", { show_alert: true });
+  });
   // Callback para arquivar comprovante
   bot.action("arquivar_comprovante", async (ctx): Promise<void> => {
     console.log("[arquivar_comprovante] Callback acionado");

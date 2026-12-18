@@ -4,12 +4,9 @@ import { sendChatCompletion } from "../services/groq";
 import { getEventById, addEventAttachment, uploadFile } from "../services/google";
 import { formatDate, escapeMarkdownV2 } from "../utils/utils";
 import { buildEventMessage } from "../utils/eventMessages";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { listWorkgroups, getWorkgroupByChatId, getWorkgroupConfig } from "../services/workgroupService";
 import calendars from "../credentials/calendars.json";
 
-
-// Converte a lista de workgroups para um array de IDs numéricos
-const ALLOWED_GROUPS = workgroups.map((group: any) => Number(group.value));
 
 async function updateEventDescription(eventId: string, newDescription: string): Promise<boolean> {
   const { google } = require("googleapis");
@@ -89,7 +86,7 @@ function registerEventoCommand(bot: Telegraf) {
             // Verifica se já está atribuído
             const currentWorkgroup = event.extendedProperties?.private?.workgroup;
             if (currentWorkgroup) {
-              const group = workgroups.find(g => g.value.toString() === currentWorkgroup);
+              const group = await getWorkgroupByChatId(currentWorkgroup);
               const groupName = group ? group.label : "Grupo desconhecido";
               await ctx.reply(`⚠️ Este evento já está atribuído ao grupo: **${groupName}**\n\n💡 Para complementar o evento com texto ou imagem, responda a uma mensagem contendo o conteúdo desejado.`, {
                 parse_mode: "Markdown"
@@ -98,7 +95,7 @@ function registerEventoCommand(bot: Telegraf) {
             }
 
             // Criar teclado com grupos de trabalho + opção cancelar
-            const buttons = workgroups.map(group => {
+            const buttons = (await listWorkgroups()).map(group => {
               const callbackData = `asg|${group.value}|${eventId}`;
               return Markup.button.callback(
                 `📋 ${group.label}`,
@@ -174,14 +171,9 @@ function registerEventoCommand(bot: Telegraf) {
         const fileBuffer = (await response.arrayBuffer()) as Buffer;
 
         const workgroupId = event.extendedProperties?.private?.workgroup;
-        let folderId = "1mahWKZYr9kRgodUU-uO_TAcYBM2MgYbJ";
-        
-        if (workgroupId) {
-          const workgroup = workgroups.find((g: any) => g.value.toString() === workgroupId);
-          if (workgroup) {
-            folderId = workgroup.folderId;
-          }
-        }
+        const workgroup = await getWorkgroupConfig(workgroupId || String(ctx.chat?.id));
+        if (!workgroup) return ctx.reply("❌ Drive não configurado ou desativado.");
+        const folderId = workgroup.folderId;
 
         const date = formatDate(new Date());
         const eventTitle = sanitizeFileName(event.summary || "Evento", 60);
@@ -237,7 +229,7 @@ function registerEventoCommand(bot: Telegraf) {
       // Sem ID - modo criar evento
       console.log("[evento] Modo criar evento");
       const chatId = ctx.chat?.id;
-      if (!chatId || !ALLOWED_GROUPS.includes(Number(chatId))) {
+      if (!chatId || !await getWorkgroupByChatId(chatId)) {
         console.log("[evento] Chat não autorizado.");
         await ctx.reply(
           "Este comando só pode ser usado nos grupos de trabalho da Ameciclo."

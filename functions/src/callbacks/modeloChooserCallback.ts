@@ -4,9 +4,9 @@ import {
   copyFile,
   getFileMetadata
 } from "../services/google";
-import { getTempData, setTempData } from "../services/firebase";
-import { createFolderNavigationKeyboard } from "./folderNavigationCallback";
-import { getOrCacheFolderLevel, getWorkgroupConfig } from "../services/folderService";
+import { getTempData } from "../services/firebase";
+import { getWorkgroupConfig } from "../services/folderService";
+import { finalizeCreatedFile } from "../services/createdFileService";
 import { getPreviewTitle } from "../utils/utils";
 
 export function registerModeloUseCallback(bot: Telegraf) {
@@ -24,8 +24,13 @@ export function registerModeloUseCallback(bot: Telegraf) {
         return ctx.answerCbQuery("Dados expirados");
       }
 
-      const { newTitle, parentFolderId } = data;
+      const { newTitle } = data;
       const workgroupId = data.workgroupId || String(ctx.chat?.id);
+      const groupConfig = await getWorkgroupConfig(workgroupId);
+      if (!groupConfig || String(ctx.chat?.id) !== groupConfig.value ||
+          data.currentFolderId !== groupConfig.folderId) {
+        return ctx.editMessageText("❌ Configuração do grupo alterada ou Drive desativado. Inicie novamente.");
+      }
 
       // Obtém os metadados do modelo
       const metadata = await getFileMetadata(templateId);
@@ -38,41 +43,13 @@ export function registerModeloUseCallback(bot: Telegraf) {
         throw new Error("Não foi possível obter o ID do documento criado.");
       }
 
-      const groupConfig = getWorkgroupConfig(workgroupId);
-      if (!groupConfig) {
-        return ctx.editMessageText("❌ Grupo não configurado.");
-      }
-
-      // Atualiza dados temporários com informações do documento criado
-      await setTempData(tempId, {
-        ...data,
-        mode: "create",
+      await finalizeCreatedFile(ctx, {
         documentId,
-        parentFolderId,
-        workgroupId,
-        breadcrumb: [],
-        currentFolderId: groupConfig.folderId,
         documentType: "Documento",
-        documentTitle: fullTitle
-      }, 300);
-
-      let rootNode = await getOrCacheFolderLevel(workgroupId, groupConfig.folderId, groupConfig.label);
-      if (!rootNode) {
-        await ctx.editMessageText("🔄 Carregando estrutura de pastas...");
-        rootNode = await getOrCacheFolderLevel(workgroupId, groupConfig.folderId, groupConfig.label, true);
-
-        if (!rootNode) {
-          return ctx.editMessageText("❌ Erro ao carregar estrutura de pastas.");
-        }
-      }
-
-      const keyboard = createFolderNavigationKeyboard(rootNode, tempId);
-      const createCommand = `/criar_pasta ${groupConfig.folderId} [nome da pasta]`;
-      
-      await ctx.editMessageText(
-        `Para criar pasta: <code>${createCommand}</code>\n\nDocumento "${fullTitle}" criado com sucesso!\nEscolha onde salvá-lo:`,
-        { reply_markup: { inline_keyboard: keyboard }, parse_mode: "HTML" }
-      );
+        title: fullTitle,
+        linkWorkgroupId: workgroupId,
+        groupConfig,
+      });
       await ctx.answerCbQuery();
     } catch (error) {
       console.error("Erro ao criar documento a partir do modelo:", error);

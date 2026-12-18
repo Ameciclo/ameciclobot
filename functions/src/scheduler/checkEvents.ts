@@ -1,5 +1,5 @@
 // src/scheduler/checkEvents.ts
-import workgroups from "../credentials/workgroupsfolders.json";
+import { listWorkgroups } from "../services/workgroupService";
 import { getEventsForPeriod } from "../services/google";
 import { Telegraf } from "telegraf";
 import {
@@ -11,6 +11,7 @@ import {
 export const checkEvents = async (bot: Telegraf, privateChatId?: number) => {
   console.log("Iniciando checkWorkgroupEvents...");
   try {
+    const workgroups = await listWorkgroups();
     const today = new Date();
     console.log("Data de hoje:", today.toISOString());
     const dayOfWeek = today.getDay(); // 0 = Domingo, 1 = Segunda, etc.

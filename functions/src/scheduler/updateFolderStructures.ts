@@ -1,11 +1,11 @@
 import { Telegraf } from "telegraf";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { listDriveWorkgroups } from "../services/workgroupService";
 import { forceUpdateFolderTree } from "../services/folderService";
 
 export async function updateFolderStructures(bot: Telegraf): Promise<void> {
   console.log('[Scheduler] Atualizando estruturas de pastas...');
   
-  for (const group of workgroups) {
+  for (const group of await listDriveWorkgroups()) {
     try {
       await forceUpdateFolderTree(group.value);
       console.log(`[Scheduler] Atualizado: ${group.label}`);

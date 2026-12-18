@@ -1,6 +1,6 @@
 import { Telegraf } from "telegraf";
 import { getEventById, updateEventWorkgroup } from "../services/google";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupByChatId } from "../services/workgroupService";
 import { buildDailyAgendaMessage } from "../utils/eventMessages";
 import { escapeMarkdownV2 } from "../utils/utils";
 
@@ -22,10 +22,9 @@ export function registerAssignWorkgroupCallback(bot: Telegraf) {
     console.log("[assignWorkgroup] Match completo:", match);
     
     try {
-      const group = workgroups.find(g => g.value.toString() === groupId);
+      const group = await getWorkgroupByChatId(groupId);
       if (!group) {
         console.log("[assignWorkgroup] Grupo não encontrado:", groupId);
-        console.log("[assignWorkgroup] Grupos disponíveis:", workgroups.map(g => ({ value: g.value, label: g.label })));
         await ctx.answerCbQuery("❌ Grupo não encontrado");
         return;
       }

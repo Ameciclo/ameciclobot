@@ -2,7 +2,7 @@
 import { Context, Telegraf } from "telegraf";
 import { createSheet, listFolders } from "../../services/google";
 import { setTempData, getCachedFolders, setCachedFolders } from "../../services/firebase";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupConfig } from "../../services/workgroupService";
 
 function createFolderKeyboard(subfolders: any[], tempId: string) {
   const buttons = [
@@ -78,9 +78,7 @@ export function register(bot: Telegraf) {
       ).slice(-2)}.${("0" + now.getDate()).slice(-2)}`;
       const fullTitle = `Planilha - ${formattedDate} - ${originalTitle}`;
 
-      const groupConfig = workgroups.find(
-        (group: any) => group.value === String(chat.id)
-      );
+      const groupConfig = await getWorkgroupConfig(chat.id);
       if (!groupConfig) {
         return ctx.reply(
           "Este grupo não possui uma pasta configurada para planilhas."

@@ -1,7 +1,7 @@
 import { Context, Markup, Telegraf } from "telegraf";
 import { uploadInvoice } from "../services/google";
 import { setTempData, getTempData } from "../services/firebase";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupConfig } from "../services/workgroupService";
 
 // Função para sanitizar o nome do arquivo
 function sanitizeFileName(text: string, maxLength = 50): string {
@@ -16,14 +16,14 @@ function sanitizeFileName(text: string, maxLength = 50): string {
 }
 
 // Função para obter nome do grupo
-function getGroupName(chatId: number): string | null {
-  const group = workgroups.find((g: any) => g.value === chatId);
+async function getGroupName(chatId: number): Promise<string | null> {
+  const group = await getWorkgroupConfig(chatId);
   return group ? group.label : null;
 }
 
 // Função para obter folder ID do grupo
-function getGroupFolderId(chatId: number): string | null {
-  const group = workgroups.find((g: any) => g.value === chatId);
+async function getGroupFolderId(chatId: number): Promise<string | null> {
+  const group = await getWorkgroupConfig(chatId);
   return group ? group.folderId : null;
 }
 
@@ -71,8 +71,8 @@ export async function registerArquivarCommand(bot: Telegraf) {
         await ctx.reply("Erro: não foi possível identificar o chat.");
         return;
       }
-      const groupName = getGroupName(chatId);
-      const folderId = getGroupFolderId(chatId);
+      const groupName = await getGroupName(chatId);
+      const folderId = await getGroupFolderId(chatId);
 
       if (!groupName || !folderId) {
         await ctx.reply("Este grupo não está configurado para arquivamento.");
@@ -127,6 +127,7 @@ export async function registerArquivarCommand(bot: Telegraf) {
       const chatId = ctx.chat?.id;
       
       if (!chatId) return;
+      if (!await getWorkgroupConfig(chatId)) return;
 
       const data = await getTempData(`archive_${chatId}_${messageId}`);
       if (!data) {

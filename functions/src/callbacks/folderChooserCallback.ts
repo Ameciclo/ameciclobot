@@ -1,6 +1,14 @@
 import { Context, Telegraf } from "telegraf";
 import { moveDocumentToFolder, listFolders } from "../services/google";
 import { getTempData, getCachedFolders, setCachedFolders } from "../services/firebase";
+import { getWorkgroupConfig } from "../services/workgroupService";
+
+async function validGroup(ctx: Context, data: any): Promise<boolean> {
+  if (!ctx.chat) return false;
+  const group = await getWorkgroupConfig(ctx.chat.id);
+  return !!group && (!data.workgroupId || String(data.workgroupId) === group.value) &&
+    data.parentFolderId === group.folderId;
+}
 
 export function registerFolderChooserCallback(bot: Telegraf) {
   bot.action(/^choose_folder:(.+)$/, async (ctx: Context) => {
@@ -9,6 +17,9 @@ export function registerFolderChooserCallback(bot: Telegraf) {
       const data = await getTempData(tempId);
       if (!data) {
         return ctx.answerCbQuery("Dados expirados");
+      }
+      if (!await validGroup(ctx, data)) {
+        return ctx.answerCbQuery("Grupo alterado ou Drive desativado. Inicie novamente.");
       }
 
       const { parentFolderId, documentType } = data;
@@ -38,6 +49,9 @@ export function registerFolderChooserCallback(bot: Telegraf) {
       if (!data) {
         return ctx.answerCbQuery("Dados expirados");
       }
+      if (!await validGroup(ctx, data)) {
+        return ctx.answerCbQuery("Grupo alterado ou Drive desativado. Inicie novamente.");
+      }
 
       const { parentFolderId, documentType } = data;
       const subfolders = await listFolders(parentFolderId);
@@ -61,6 +75,9 @@ export function registerFolderChooserCallback(bot: Telegraf) {
       const data = await getTempData(tempId);
       if (!data) {
         return ctx.answerCbQuery("Dados expirados");
+      }
+      if (!await validGroup(ctx, data)) {
+        return ctx.answerCbQuery("Grupo alterado ou Drive desativado. Inicie novamente.");
       }
 
       const { documentId, parentFolderId, documentType, documentTitle } = data;

@@ -28,7 +28,7 @@ function registerCriarPastaCommand(bot: Telegraf): void {
       return;
     }
 
-    const groupConfig = getWorkgroupConfig(chatId);
+    const groupConfig = await getWorkgroupConfig(chatId);
     if (!groupConfig) {
       await ctx.reply("❌ Este grupo não está configurado para criação de pastas.");
       return;

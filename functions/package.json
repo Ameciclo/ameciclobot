@@ -9,7 +9,9 @@
     "deploy": "firebase deploy --only functions",
     "logs": "firebase functions:log",
     "test": "mocha --reporter spec",
-    "test:pedidos": "npx ts-node src/test/testPedidos.ts"
+    "test:pedidos": "npx ts-node src/test/testPedidos.ts",
+    "test:workgroups": "npm run build && node --test tests/workgroups*.test.js",
+    "workgroups:plan": "npm run build && node scripts/plan-workgroup-migration.js"
   },
   "engines": {
     "node": "22"

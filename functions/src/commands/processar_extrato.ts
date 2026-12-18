@@ -14,7 +14,7 @@ import {
 } from "../services/google";
 import { getMonthNamePortuguese } from "../utils/utils";
 import { decodeTextFile } from "../utils/decodeTextFile";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupByName, isDriveWorkgroup } from "../services/workgroupService";
 import { getAllRequests } from "../services/firebase";
 import { PaymentRequest } from "../config/types";
 
@@ -373,10 +373,8 @@ function registerProcessarExtratoCommand(bot: Telegraf) {
       console.log("[processar_extrato] Comando iniciado.");
 
       const currentChatId = ctx.chat?.id?.toString();
-      const financeiroGroup = workgroups.find(
-        (group: any) => group.label === projectsSpreadsheet.workgroup
-      );
-      if (!financeiroGroup || currentChatId !== financeiroGroup.value) {
+      const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
+      if (!financeiroGroup || !isDriveWorkgroup(financeiroGroup) || currentChatId !== financeiroGroup.value) {
         await ctx.reply(
           "Este comando só pode ser executado no grupo Financeiro."
         );

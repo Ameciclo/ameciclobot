@@ -1,6 +1,7 @@
 import { Context, Telegraf } from "telegraf";
 import { clearFolderCache } from "../services/folderService";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { listDriveWorkgroups } from "../services/workgroupService";
+import { getUserData } from "../services/firebase";
 
 function registerLimparCachePastasCommand(bot: Telegraf): void {
   bot.command("limpar_cache_pastas", async (ctx: Context): Promise<void> => {
@@ -8,8 +9,8 @@ function registerLimparCachePastasCommand(bot: Telegraf): void {
     
     // Verifica se é um usuário autorizado (pode adicionar verificação de admin aqui)
     const userId = ctx.from?.id;
-    if (!userId) {
-      await ctx.reply("❌ Erro: não foi possível identificar o usuário.");
+    if (!userId || (await getUserData(userId))?.role !== "AMECICLO_COORDINATORS") {
+      await ctx.reply("❌ Apenas a coordenação pode limpar todos os caches.");
       return;
     }
 
@@ -19,7 +20,7 @@ function registerLimparCachePastasCommand(bot: Telegraf): void {
       let successCount = 0;
       let errorCount = 0;
       
-      for (const group of workgroups) {
+      for (const group of await listDriveWorkgroups()) {
         try {
           console.log(`[limpar_cache_pastas] Limpando cache para ${group.label}`);
           await clearFolderCache(group.value);

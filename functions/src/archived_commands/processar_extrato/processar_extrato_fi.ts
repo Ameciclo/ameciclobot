@@ -4,7 +4,7 @@ import axiosInstance from "../../config/httpService";
 import getAccounts from "../../credentials/accounts.json"; // Array de contas
 import projectsSpreadsheet from "../../credentials/projectsSpreadsheet.json"; // Contém { id, statementsFolder, workgroup, ... }
 import { appendExtratoRow, uploadCSVToDrive } from "../../services/google";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupByName } from "../../services/workgroupService";
 import iconv from "iconv-lite";
 
 async function processExtratoTxt(fileUrl: string): Promise<{
@@ -154,9 +154,7 @@ function registerProcessarExtratoFiCommand(bot: Telegraf) {
 
       // Restrição: somente no grupo Financeiro
       const currentChatId = ctx.chat?.id?.toString();
-      const financeiroGroup = workgroups.find(
-        (group: any) => group.label === projectsSpreadsheet.workgroup
-      );
+      const financeiroGroup = await getWorkgroupByName(projectsSpreadsheet.workgroup);
       if (!financeiroGroup || currentChatId !== financeiroGroup.value) {
         await ctx.reply(
           "Este comando só pode ser executado no grupo Financeiro."

@@ -1,7 +1,7 @@
 import { Context, Telegraf } from "telegraf";
 import { admin } from "../../config/firebaseInit";
 import { escapeMarkdownV2 } from "../../utils/utils";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { getWorkgroupByChatId } from "../../services/workgroupService";
 
 
 
@@ -18,7 +18,7 @@ function registerListarDemandasCommand(bot: Telegraf) {
       }
 
       // Identifica o workgroup atual
-      const currentWorkgroup = workgroups.find(wg => wg.value === chat.id.toString());
+      const currentWorkgroup = await getWorkgroupByChatId(chat.id);
       if (!currentWorkgroup) {
         await ctx.reply("Este comando só pode ser usado nos grupos de trabalho da Ameciclo.");
         return;

@@ -3,13 +3,10 @@ import { sendChatCompletion } from "../services/groq";
 import { getEventById, addEventAttachment, uploadFile, updateEventWorkgroup } from "../services/google";
 import { formatDate } from "../utils/utils";
 import { buildEventButtons, buildEventMessage, buildDailyAgendaMessage } from "../utils/eventMessages";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupByChatId, getWorkgroupConfig } from "../services/workgroupService";
 import calendars from "../credentials/calendars.json";
 import { formatExtraParticipantsSummary, registerExtraParticipants } from "../services/eventParticipants";
 
-
-// Converte a lista de workgroups para um array de IDs numéricos
-const ALLOWED_GROUPS = workgroups.map((group: any) => Number(group.value));
 
 async function updateEventDescription(eventId: string, newDescription: string): Promise<boolean> {
   const { google } = require("googleapis");
@@ -169,18 +166,12 @@ function registerEventoCommand(bot: Telegraf) {
         ) {
           // Nova funcionalidade: transferir evento para o grupo atual
           const chatId = ctx.chat?.id;
-          const isValidGroup = chatId && ALLOWED_GROUPS.includes(Number(chatId));
+          const currentGroup = chatId ? await getWorkgroupByChatId(chatId) : undefined;
           
-          if (isValidGroup) {
+          if (currentGroup && chatId) {
             console.log("[evento] Transferindo evento para grupo atual:", chatId);
             
             // Encontra o grupo atual
-            const currentGroup = workgroups.find((g: any) => Number(g.value) === Number(chatId));
-            if (!currentGroup) {
-              await ctx.reply("❌ Grupo não encontrado na configuração.");
-              return;
-            }
-            
             // Verifica se já está atribuído ao grupo atual
             const currentWorkgroup = event.extendedProperties?.private?.workgroup;
             if (currentWorkgroup === chatId?.toString()) {
@@ -205,7 +196,7 @@ function registerEventoCommand(bot: Telegraf) {
               
               // Confirma a transferência
               const previousGroup = currentWorkgroup ? 
-                workgroups.find((g: any) => g.value.toString() === currentWorkgroup)?.label || "Grupo anterior" :
+                (await getWorkgroupByChatId(currentWorkgroup))?.label || "Grupo anterior" :
                 "Nenhum grupo";
               
               await ctx.reply(
@@ -275,14 +266,12 @@ function registerEventoCommand(bot: Telegraf) {
         const fileBuffer = (await response.arrayBuffer()) as Buffer;
 
         const workgroupId = event.extendedProperties?.private?.workgroup;
-        let folderId = "1mahWKZYr9kRgodUU-uO_TAcYBM2MgYbJ";
-        
-        if (workgroupId) {
-          const workgroup = workgroups.find((g: any) => g.value.toString() === workgroupId);
-          if (workgroup) {
-            folderId = workgroup.folderId;
-          }
+        const workgroup = await getWorkgroupConfig(workgroupId || String(ctx.chat?.id));
+        if (!workgroup) {
+          await ctx.reply("❌ Drive não configurado ou desativado para o grupo do evento.");
+          return;
         }
+        const folderId = workgroup.folderId;
 
         const date = formatDate(new Date());
         const eventTitle = sanitizeFileName(event.summary || "Evento", 60);
@@ -338,7 +327,7 @@ function registerEventoCommand(bot: Telegraf) {
       // Sem ID - modo criar evento
       console.log("[evento] Modo criar evento");
       const chatId = ctx.chat?.id;
-      if (!chatId || !ALLOWED_GROUPS.includes(Number(chatId))) {
+      if (!chatId || !await getWorkgroupByChatId(chatId)) {
         console.log("[evento] Chat não autorizado.");
         await ctx.reply(
           "Este comando só pode ser usado nos grupos de trabalho da Ameciclo."

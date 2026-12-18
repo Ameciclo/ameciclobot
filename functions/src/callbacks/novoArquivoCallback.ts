@@ -2,7 +2,7 @@ import { Context, Telegraf, Markup } from "telegraf";
 import { listModelsFromFolder } from "../services/google";
 import { setTempData, getTempData } from "../services/firebase";
 import { getPreviewTitle } from "../utils/utils";
-import workgroups from "../credentials/workgroupsfolders.json";
+import { getWorkgroupConfig } from "../services/workgroupService";
 
 const MODELOS_FOLDER_ID = "1xYWUMDsamike4q3_CrHAZNKNsq6gsUUb";
 const MODELOS_FOLDER_URL = `https://drive.google.com/drive/folders/${MODELOS_FOLDER_ID}`;
@@ -13,9 +13,7 @@ async function handleModeloSelection(ctx: Context, title: string) {
     return ctx.reply("Este comando deve ser usado em um grupo de trabalho.");
   }
 
-  const groupConfig = workgroups.find(
-    (group: any) => group.value === String(chat.id)
-  );
+  const groupConfig = await getWorkgroupConfig(chat.id);
   if (!groupConfig) {
     return ctx.reply("Este grupo não possui uma pasta configurada.");
   }

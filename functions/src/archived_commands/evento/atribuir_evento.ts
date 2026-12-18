@@ -1,7 +1,7 @@
 import { Telegraf, Context } from "telegraf";
 import { Markup } from "telegraf";
 import { getEventById } from "../../services/google";
-import workgroups from "../../credentials/workgroupsfolders.json";
+import { listWorkgroups, getWorkgroupByChatId } from "../../services/workgroupService";
 import { escapeMarkdownV2 } from "../../utils/utils";
 
 export const atribuirEventoCommand = {
@@ -38,7 +38,7 @@ export const atribuirEventoCommand = {
         // Verificar se já está atribuído
         const currentWorkgroup = event.extendedProperties?.private?.workgroup;
         if (currentWorkgroup) {
-          const group = workgroups.find(g => g.value.toString() === currentWorkgroup);
+          const group = await getWorkgroupByChatId(currentWorkgroup);
           const groupName = group ? group.label : "Grupo desconhecido";
           await ctx.reply(`⚠️ Este evento já está atribuído ao grupo: **${groupName}**`, {
             parse_mode: "Markdown"
@@ -47,7 +47,7 @@ export const atribuirEventoCommand = {
         }
 
         // Criar teclado com grupos de trabalho
-        const buttons = workgroups.map(group => {
+        const buttons = (await listWorkgroups()).map(group => {
           const callbackData = `asg|${group.value}|${eventId}`;
           console.log("[atribuirEvento] Criando botão:", group.label, "callback:", callbackData);
           console.log("[atribuirEvento] Tamanho do callback:", callbackData.length);
